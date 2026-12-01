@@ -1,0 +1,54 @@
+name: Build Jarvis APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP if present
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            mkdir -p extracted_project
+            unzip -q "${zips[0]}" -d extracted_project
+            if [ -f "extracted_project/pubspec.yaml" ]; then
+              cp -rn extracted_project/. .
+            else
+              sub_dir=$(find extracted_project -maxdepth 2 -name "pubspec.yaml" -exec dirname {} \; | head -n 1)
+              if [ -n "$sub_dir" ]; then
+                cp -rn "$sub_dir/." .
+              fi
+            fi
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android APK
+        run: flutter build apk --release --android-skip-build-dependency-validation
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
